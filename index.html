@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Battery Remote Controller</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Plus Jakarta Sans', sans-serif; }
+        .pulse-ring {
+            box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7);
+            animation: pulse 1.6s infinite cubic-bezier(0.66, 0, 0, 1);
+        }
+        @keyframes pulse {
+            to { box-shadow: 0 0 0 18px rgba(34, 197, 94, 0); }
+        }
+        .alarm-flash {
+            animation: flashBg 0.5s infinite alternate;
+        }
+        @keyframes flashBg {
+            from { background-color: #ef4444; }
+            to { background-color: #1e293b; }
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col justify-between selection:bg-emerald-500 selection:text-white">
+
+    <!-- Top Header -->
+    <header class="border-b border-slate-800 bg-slate-900/80 backdrop-blur sticky top-0 z-40">
+        <div class="max-w-md mx-auto px-4 py-3 flex items-center justify-between">
+            <div class="flex items-center space-x-2">
+                <div class="w-8 h-8 rounded-lg bg-gradient-to-tr from-emerald-500 to-teal-400 flex items-center justify-center text-slate-950 font-bold">
+                    <i class="fa-solid fa-bolt text-lg"></i>
+                </div>
+                <div>
+                    <h1 class="font-bold text-base leading-none">BattControl <span class="text-xs font-normal text-emerald-400 bg-emerald-950/60 border border-emerald-800 px-1.5 py-0.5 rounded">REAL</span></h1>
+                    <p class="text-[10px] text-slate-400">Pengontrol Baterai Jarak Jauh</p>
+                </div>
+            </div>
+            <button id="resetAppBtn" class="text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 px-2.5 py-1.5 rounded-lg border border-slate-700 transition flex items-center gap-1.5">
+                <i class="fa-solid fa-rotate-left"></i> Ganti Mode
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Content Area -->
+    <main class="flex-1 max-w-md w-full mx-auto p-4 flex flex-col justify-center">
+
+        <!-- Notification / Toast Alert Container -->
+        <div id="toastContainer" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 w-full max-w-xs px-2 pointer-events-none"></div>
+
+        <!-- 1. MODE SELECTION SCREEN -->
+        <section id="modeSelectionScreen" class="space-y-6">
+            <div class="text-center space-y-2">
+                <h2 class="text-2xl font-extrabold text-white">Pilih Peran Perangkat</h2>
+                <p class="text-xs text-slate-400">Pilih apakah HP ini yang sedang dicas atau HP yang akan mengontrol secara jarak jauh.</p>
+            </div>
+
+            <div class="grid grid-cols-1 gap-4">
+                <!-- Option 1: Target Phone (Dicas) -->
+                <button onclick="selectMode('target')" class="group relative bg-slate-900 border-2 border-slate-800 hover:border-emerald-500/50 p-5 rounded-2xl text-left transition-all duration-300 hover:shadow-xl hover:shadow-emerald-950/20">
+                    <div class="flex items-start justify-between">
+                        <div class="w-12 h-12 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center text-xl group-hover:scale-110 transition-transform">
+                            <i class="fa-solid fa-charging-station"></i>
+                        </div>
+                        <span class="text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded-full font-semibold">HP Target</span>
+                    </div>
+                    <h3 class="font-bold text-lg text-white mt-3">HP Yang Dicas</h3>
+                    <p class="text-xs text-slate-400 mt-1">Gunakan di HP ini jika sedang diisi daya. Akan memancarkan data baterai asli & meminta password keamanan.</p>
+                </button>
+
+                <!-- Option 2: Controller Phone -->
+                <button onclick="selectMode('controller')" class="group relative bg-slate-900 border-2 border-slate-800 hover:border-blue-500/50 p-5 rounded-2xl text-left transition-all duration-300 hover:shadow-xl hover:shadow-blue-950/20">
+                    <div class="flex items-start justify-between">
+                        <div class="w-12 h-12 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-400 flex items-center justify-center text-xl group-hover:scale-110 transition-transform">
+                            <i class="fa-solid fa-mobile-retro"></i>
+                        </div>
+                        <span class="text-[10px] bg-blue-500/20 text-blue-300 border border-blue-500/30 px-2 py-0.5 rounded-full font-semibold">Remote</span>
+                    </div>
+                    <h3 class="font-bold text-lg text-white mt-3">HP Pengontrol (Remote)</h3>
+                    <p class="text-xs text-slate-400 mt-1">Gunakan di HP lain untuk memantau %, mengatur batas cas, dan mengontrol alarm HP target dengan Password.</p>
+                </button>
+            </div>
+        </section>
+
+        <!-- 2. TARGET DEVICE VIEW (HP DICAS) -->
+        <section id="targetScreen" class="hidden space-y-5">
+            <!-- Session Password Setup Card -->
+            <div id="targetSetupCard" class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+                <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+                    <div class="flex items-center gap-2">
+                        <i class="fa-solid fa-shield-halved text-emerald-400"></i>
+                        <h3 class="font-bold text-sm text-white">Keamanan & Koneksi Remote</h3>
+                    </div>
+                    <span class="text-xs text-slate-400">Langkah 1/2</span>
+                </div>
+                
+                <p class="text-xs text-slate-400 leading-relaxed">
+                    Buat **Password Kode PIN (4-6 digit)**. HP Pengontrol wajib memasukkan PIN ini untuk bisa mengakses kontrol HP ini.
+                </p>
+
+                <div class="space-y-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-300 mb-1">Kode Password Remote (PIN):</label>
+                        <div class="flex gap-2">
+                            <input type="password" id="targetPinInput" placeholder="Contoh: 123456" maxlength="8" class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-center tracking-widest font-mono text-lg font-bold text-emerald-400 focus:outline-none focus:border-emerald-500">
+                            <button onclick="generateRandomPin()" class="bg-slate-800 hover:bg-slate-700 px-3 rounded-xl text-xs text-slate-300 border border-slate-700">
+                                <i class="fa-solid fa-dice"></i> Acak
+                            </button>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-300 mb-1">ID Sesi Kontrol (Otomatis):</label>
+                        <input type="text" id="targetSessionId" readonly class="w-full bg-slate-950/60 border border-slate-800 rounded-xl px-3 py-2 text-center font-mono text-xs text-slate-400">
+                    </div>
+
+                    <button onclick="startTargetSession()" class="w-full bg-emerald-500 hover:bg-emerald-600 font-bold text-slate-950 py-3 rounded-xl text-sm transition shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-power-off"></i> Aktifkan Pemantauan Remote
+                    </button>
+                </div>
+            </div>
+
+            <!-- Target Live Status Dashboard -->
+            <div id="targetDashboardCard" class="hidden space-y-4">
+                <!-- Main Battery Gauge Card -->
+                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 text-center space-y-4 relative overflow-hidden">
+                    <div id="targetChargingBadge" class="absolute top-3 right-3 px-2.5 py-1 rounded-full text-[10px] font-bold flex items-center gap-1.5 bg-slate-800 text-slate-400">
+                        <i class="fa-solid fa-plug"></i> <span id="targetChargingText">Memeriksa Status...</span>
+                    </div>
+
+                    <div class="pt-2 flex justify-center">
+                        <div class="relative w-40 h-40 flex items-center justify-center">
+                            <!-- Circular Progress Bar or Gauge -->
+                            <svg class="w-full h-full -rotate-90" viewBox="0 0 36 36">
+                                <path class="text-slate-800" stroke-width="3" stroke="currentColor" fill="none" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"/>
+                                <path id="batteryGaugeCircle" class="text-emerald-500 transition-all duration-700 ease-out" stroke-dasharray="0, 100" stroke-width="3.5" stroke-linecap="round" stroke="currentColor" fill="none" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"/>
+                            </svg>
+                            <div class="absolute flex flex-col items-center">
+                                <span id="targetBatteryPercent" class="text-4xl font-extrabold tracking-tight text-white">--%</span>
+                                <span class="text-[11px] text-slate-400 font-medium">Kapasitas Real</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Remote Limit Indicator -->
+                    <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3 flex items-center justify-between text-xs">
+                        <span class="text-slate-400">Batas Matikan Cas (Remote):</span>
+                        <span id="targetMaxLimitText" class="font-bold text-emerald-400">80%</span>
+                    </div>
+
+                    <!-- Connection Security Status -->
+                    <div class="bg-emerald-950/30 border border-emerald-900/50 rounded-xl p-3 text-left flex items-start gap-2 text-xs">
+                        <i class="fa-solid fa-lock text-emerald-400 mt-0.5"></i>
+                        <div>
+                            <p class="font-bold text-emerald-300">Remote Aktif & Terkunci PIN</p>
+                            <p class="text-[11px] text-slate-400">ID Sesi: <span id="displaySessionId" class="font-mono text-slate-200"></span></p>
+                            <p class="text-[11px] text-slate-400">Password PIN: <span id="displaySessionPin" class="font-mono font-bold text-emerald-400">****</span></p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Webhook Smart Plug Integration (Optional for Physical Cutoff) -->
+                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2">
+                    <button onclick="toggleSmartPlugConfig()" class="w-full flex items-center justify-between text-xs font-semibold text-slate-300">
+                        <span class="flex items-center gap-2"><i class="fa-solid fa-plug-circle-bolt text-amber-400"></i> Integrasi Smart Plug (Pemutus Fisik)</span>
+                        <i id="smartPlugChevron" class="fa-solid fa-chevron-down text-slate-500"></i>
+                    </button>
+                    <div id="smartPlugContent" class="hidden pt-2 space-y-2 text-xs border-t border-slate-800 mt-2">
+                        <p class="text-slate-400 text-[11px]">Masukkan Webhook URL Smart Plug (Sonoff/Tuya/Shelly/IFTTT) untuk mematikan stopkontak secara fisik saat penuh:</p>
+                        <input type="url" id="smartPlugWebhookInput" placeholder="https://maker.ifttt.com/trigger/turn_off_charger/..." class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-slate-300 font-mono text-[11px] focus:outline-none focus:border-amber-500">
+                        <button onclick="saveWebhookUrl()" class="w-full bg-slate-800 hover:bg-slate-700 text-slate-200 py-1.5 rounded-lg font-semibold text-[11px] border border-slate-700">Simpan URL Stopkontak</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 3. CONTROLLER DEVICE VIEW (HP PENGONTROL) -->
+        <section id="controllerScreen" class="hidden space-y-5">
+            <!-- Login / Connect with Password Card -->
+            <div id="controllerLoginCard" class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+                <div class="text-center space-y-1">
+                    <div class="w-12 h-12 rounded-2xl bg-blue-500/10 border border-blue-500/20 text-blue-400 flex items-center justify-center text-xl mx-auto">
+                        <i class="fa-solid fa-key"></i>
+                    </div>
+                    <h3 class="font-bold text-lg text-white">Sambungkan Ke HP Target</h3>
+                    <p class="text-xs text-slate-400">Masukkan ID Sesi dan Password PIN dari HP yang sedang dicas.</p>
+                </div>
+
+                <div class="space-y-3 pt-2">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-300 mb-1">ID Sesi HP Target:</label>
+                        <input type="text" id="connectSessionIdInput" placeholder="Contoh: BAT-8921" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-center font-mono text-sm uppercase font-bold text-slate-200 focus:outline-none focus:border-blue-500">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-300 mb-1">Password PIN Keamanan:</label>
+                        <input type="password" id="connectPinInput" placeholder="Masukkan PIN 4-6 digit" maxlength="8" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-center font-mono text-lg tracking-widest font-bold text-blue-400 focus:outline-none focus:border-blue-500">
+                    </div>
+
+                    <button onclick="connectToTarget()" class="w-full bg-blue-600 hover:bg-blue-500 font-bold text-white py-3 rounded-xl text-sm transition shadow-lg shadow-blue-600/20 flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-link"></i> Verifikasi Password & Hubungkan
+                    </button>
+                </div>
+            </div>
+
+            <!-- Remote Dashboard & Control Panel -->
+            <div id="controllerDashboardCard" class="hidden space-y-4">
+                <!-- Status Gauge of Remote Phone -->
+                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 text-center space-y-3 relative">
+                    <div class="flex items-center justify-between border-b border-slate-800 pb-2.5 text-xs">
+                        <span class="text-slate-400 flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span> Terhubung Terkunci</span>
+                        <button onclick="disconnectController()" class="text-rose-400 hover:text-rose-300 text-[11px] font-medium"><i class="fa-solid fa-right-from-bracket"></i> Putus</button>
+                    </div>
+
+                    <div class="py-2">
+                        <div class="text-5xl font-black text-white tracking-tight" id="remoteBatteryPercent">--%</div>
+                        <div class="text-xs text-slate-400 mt-1 flex items-center justify-center gap-1.5">
+                            <span id="remoteChargingIcon" class="text-amber-400"><i class="fa-solid fa-bolt"></i></span>
+                            <span id="remoteChargingStateText">Memuat Status Baterai...</span>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2 text-left pt-1">
+                        <div class="bg-slate-950 p-2.5 rounded-xl border border-slate-800">
+                            <span class="text-[10px] text-slate-400 block">Terakhir Disinkron:</span>
+                            <span id="remoteLastUpdated" class="text-xs font-mono font-semibold text-slate-300">Just now</span>
+                        </div>
+                        <div class="bg-slate-950 p-2.5 rounded-xl border border-slate-800">
+                            <span class="text-[10px] text-slate-400 block">Status Charger:</span>
+                            <span id="remotePlugState" class="text-xs font-semibold text-emerald-400">Menempel</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Remote Control Operations Panel -->
+                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+                    <h3 class="font-bold text-sm text-white border-b border-slate-800 pb-2 flex items-center gap-2">
+                        <i class="fa-solid fa-sliders text-blue-400"></i> Panel Kontrol Jarak Jauh
+                    </h3>
+
+                    <!-- Limit Adjuster Slider -->
+                    <div class="space-y-2">
+                        <div class="flex justify-between items-center text-xs">
+                            <label class="text-slate-300 font-medium">Batas Maksimal Pengisian (%):</label>
+                            <span id="limitSliderValue" class="font-mono font-bold text-emerald-400 text-sm">80%</span>
+                        </div>
+                        <input type="range" id="remoteMaxLimitSlider" min="50" max="100" value="80" step="5" oninput="updateLimitSliderText(this.value)" onchange="sendMaxLimitToTarget(this.value)" class="w-full accent-emerald-500 cursor-pointer">
+                        <p class="text-[10px] text-slate-400">Jika level baterai HP target mencapai angka ini, alarm peringatan akan langsung berbunyi di HP target.</p>
+                    </div>
+
+                    <!-- Remote Alarm Action Buttons -->
+                    <div class="grid grid-cols-1 gap-2 pt-2">
+                        <button id="remoteAlarmBtn" onclick="toggleRemoteAlarm()" class="w-full bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-500/30 py-2.5 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2">
+                            <i class="fa-solid fa-bell"></i> <span id="remoteAlarmBtnText">Bunyikan Alarm Darurat di HP Target</span>
+                        </button>
+
+                        <div class="pt-2 space-y-2">
+                            <label class="block text-xs font-medium text-slate-300">Kirim Peringatan Suara Bicara (TTS):</label>
+                            <div class="flex gap-2">
+                                <input type="text" id="ttsMessageInput" placeholder="Misal: Tolong cabut casan!" class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-blue-500">
+                                <button onclick="sendTtsToTarget()" class="bg-blue-600 hover:bg-blue-500 text-white font-bold px-3 py-2 rounded-xl text-xs transition">
+                                    <i class="fa-solid fa-paper-plane"></i> Kirim
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Alarm Active Overlay Screen for Target Device -->
+        <div id="alarmOverlay" class="hidden fixed inset-0 z-50 alarm-flash flex flex-col items-center justify-center p-6 text-center text-white">
+            <div class="w-24 h-24 rounded-full bg-white/20 flex items-center justify-center text-5xl mb-4 animate-bounce">
+                <i class="fa-solid fa-bell-slash text-white"></i>
+            </div>
+            <h2 class="text-3xl font-black mb-2">PERINGATAN BATERAI!</h2>
+            <p id="alarmReasonText" class="text-sm font-medium mb-6 opacity-90">Batas cas telah tercapai atau dipicu oleh HP Pengontrol.</p>
+            <button onclick="stopLocalAlarm()" class="bg-white text-slate-950 font-black px-8 py-4 rounded-2xl text-base shadow-2xl transition hover:scale-105 active:scale-95">
+                MATIKAN ALARM SEKARANG
+            </button>
+        </div>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="py-3 text-center text-[11px] text-slate-400 border-t border-slate-900">
+        <p>Aplikasi Kontrol Baterai Real-Time • Firebase Synchronized</p>
+    </footer>
+
+    <!-- Firebase SDK Imports -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, onSnapshot, updateDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Global Firebase state & configs
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'battery-control-app';
+        
+        // Konfigurasi Firebase dari Console Proyek android-40e08
+        const userProvidedConfig = {
+            apiKey: "AIzaSyBbB0DHdLMekORl0THvieYmTcApDtJFFq0",
+            authDomain: "android-40e08.firebaseapp.com",
+            projectId: "android-40e08",
+            storageBucket: "android-40e08.firebasestorage.app",
+            messagingSenderId: "75548990760",
+            appId: "1:75548990760:web:707b1b14f6c5cafcf1841d"
+        };
+
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : userProvidedConfig;
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        let currentUser = null;
+        let currentRole = null; // 'target' or 'controller'
+        let currentSessionId = null;
+        let unsubscribeSessionListener = null;
+        let localAudioContext = null;
+        let alarmOscillator = null;
+        let isAlarmActive = false;
+        let targetBatteryObject = null;
+
+        // Initialize Auth
+        async function initAuth() {
+            try {
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+            } catch (err) {
+                console.error("Auth init error:", err);
+            }
+        }
+
+        onAuthStateChanged(auth, (user) => {
+            if (user) {
+                currentUser = user;
+            }
+        });
+
+        initAuth();
+
+        window.selectMode = function(mode) {
+            currentRole = mode;
+            document.getElementById('modeSelectionScreen').classList.add('hidden');
+            
+            if (mode === 'target') {
+                document.getElementById('targetScreen').classList.remove('hidden');
+                initTargetSetup();
+            } else if (mode === 'controller') {
+                document.getElementById('controllerScreen').classList.remove('hidden');
+            }
+        };
+
+        document.getElementById('resetAppBtn').addEventListener('click', () => {
+            if (unsubscribeSessionListener) unsubscribeSessionListener();
+            stopAudioAlarm();
+            document.getElementById('targetScreen').classList.add('hidden');
+            document.getElementById('controllerScreen').classList.add('hidden');
+            document.getElementById('modeSelectionScreen').classList.remove('hidden');
+            currentSessionId = null;
+            currentRole = null;
+        });
+
+        function showToast(msg, isError = false) {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            toast.className = `p-3 rounded-xl text-xs font-semibold shadow-xl border mb-2 transition-all duration-300 pointer-events-auto flex items-center justify-between ${
+                isError ? 'bg-rose-950 border-rose-800 text-rose-200' : 'bg-emerald-950 border-emerald-800 text-emerald-200'
+            }`;
+            toast.innerHTML = `<span>${msg}</span><button onclick="this.parentElement.remove()" class="ml-2 text-slate-400"><i class="fa-solid fa-xmark"></i></button>`;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.remove();
+            }, 4000);
+        }
+
+        window.generateRandomPin = function() {
+            const pin = Math.floor(100000 + Math.random() * 900000).toString();
+            document.getElementById('targetPinInput').value = pin;
+        };
+
+        function initTargetSetup() {
+            const randomId = 'BAT-' + Math.floor(1000 + Math.random() * 9000);
+            document.getElementById('targetSessionId').value = randomId;
+            generateRandomPin();
+        }
+
+        window.startTargetSession = async function() {
+            const pin = document.getElementById('targetPinInput').value.trim();
+            const sessionId = document.getElementById('targetSessionId').value;
+
+            if (!pin || pin.length < 4) {
+                showToast("Password PIN minimal harus 4 digit!", true);
+                return;
+            }
+
+            if (!currentUser) {
+                showToast("Menghubungkan ke layanan cloud... coba beberapa detik lagi.", true);
+                return;
+            }
+
+            currentSessionId = sessionId;
+
+            // Setup Firestore document path strictly matching artifacts rules
+            const sessionRef = doc(db, 'artifacts', appId, 'public', 'data', 'battery_sessions', currentSessionId);
+
+            // Read initial battery info
+            let batteryLevel = 85; // default fallback
+            let isCharging = true;
+
+            if ('getBattery' in navigator) {
+                try {
+                    targetBatteryObject = await navigator.getBattery();
+                    batteryLevel = Math.round(targetBatteryObject.level * 100);
+                    isCharging = targetBatteryObject.charging;
+
+                    // Attach battery listeners
+                    targetBatteryObject.addEventListener('levelchange', () => updateTargetBatteryState());
+                    targetBatteryObject.addEventListener('chargingchange', () => updateTargetBatteryState());
+                } catch (e) {
+                    console.log("Battery API Error / Unsupported:", e);
+                }
+            } else {
+                showToast("Peramban ini menggunakan perkiraan data baterai web.");
+            }
+
+            // Create cloud session with PIN security
+            const sessionData = {
+                sessionId: currentSessionId,
+                pin: pin,
+                batteryLevel: batteryLevel,
+                isCharging: isCharging,
+                maxLimit: 80,
+                triggerAlarm: false,
+                alarmReason: '',
+                ttsMessage: '',
+                smartPlugWebhook: '',
+                lastUpdated: Date.now()
+            };
+
+            try {
+                await setDoc(sessionRef, sessionData);
+                document.getElementById('targetSetupCard').classList.add('hidden');
+                document.getElementById('targetDashboardCard').classList.remove('hidden');
+
+                document.getElementById('displaySessionId').innerText = currentSessionId;
+                document.getElementById('displaySessionPin').innerText = pin;
+
+                // Listen for remote controller commands
+                listenToSessionChanges(sessionRef, 'target');
+                updateTargetBatteryUI(batteryLevel, isCharging, 80);
+                showToast("Sesi Aktif! Gunakan PIN " + pin + " pada HP Pengontrol.");
+            } catch (err) {
+                console.error("Cloud Error:", err);
+                showToast("Gagal mengaktifkan sesi cloud.", true);
+            }
+        };
+
+        async function updateTargetBatteryState() {
+            if (!currentSessionId || currentRole !== 'target') return;
+            
+            let level = 80;
+            let charging = true;
+
+            if (targetBatteryObject) {
+                level = Math.round(targetBatteryObject.level * 100);
+                charging = targetBatteryObject.charging;
+            }
+
+            const sessionRef = doc(db, 'artifacts', appId, 'public', 'data', 'battery_sessions', currentSessionId);
+            try {
+                await updateDoc(sessionRef, {
+                    batteryLevel: level,
+                    isCharging: charging,
+                    lastUpdated: Date.now()
+                });
+            } catch (e) {
+                console.error("Failed to sync battery state:", e);
+            }
+        }
+
+        function updateTargetBatteryUI(level, isCharging, maxLimit) {
+            document.getElementById('targetBatteryPercent').innerText = level + '%';
+            
+            const circle = document.getElementById('batteryGaugeCircle');
+            circle.setAttribute('stroke-dasharray', `${level}, 100`);
+
+            const badgeText = document.getElementById('targetChargingText');
+            const badge = document.getElementById('targetChargingBadge');
+
+            if (isCharging) {
+                badgeText.innerText = "Sedang Dicas";
+                badge.className = "absolute top-3 right-3 px-2.5 py-1 rounded-full text-[10px] font-bold flex items-center gap-1.5 bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 pulse-ring";
+            } else {
+                badgeText.innerText = "Tidak Dicas";
+                badge.className = "absolute top-3 right-3 px-2.5 py-1 rounded-full text-[10px] font-bold flex items-center gap-1.5 bg-slate-800 text-slate-400 border border-slate-700";
+            }
+
+            document.getElementById('targetMaxLimitText').innerText = maxLimit + '%';
+
+            // Check if level reached max limit while charging
+            if (isCharging && level >= maxLimit) {
+                triggerLocalAlarm(`Baterai telah mencapai batas ${maxLimit}%! Cabut pengisi daya.`);
+                triggerSmartPlugWebhook();
+            }
+        }
+
+        window.connectToTarget = async function() {
+            const sessionId = document.getElementById('connectSessionIdInput').value.trim().toUpperCase();
+            const pin = document.getElementById('connectPinInput').value.trim();
+
+            if (!sessionId || !pin) {
+                showToast("Masukkan ID Sesi dan Password PIN!", true);
+                return;
+            }
+
+            if (!currentUser) {
+                showToast("Layanan Cloud sedang bersiap... coba lagi.", true);
+                return;
+            }
+
+            currentSessionId = sessionId;
+            const sessionRef = doc(db, 'artifacts', appId, 'public', 'data', 'battery_sessions', currentSessionId);
+
+            listenToSessionChanges(sessionRef, 'controller', pin);
+        };
+
+        window.disconnectController = function() {
+            if (unsubscribeSessionListener) unsubscribeSessionListener();
+            document.getElementById('controllerDashboardCard').classList.add('hidden');
+            document.getElementById('controllerLoginCard').classList.remove('hidden');
+            showToast("Terputus dari HP Target.");
+        };
+
+        function listenToSessionChanges(sessionRef, role, enteredPin = null) {
+            if (unsubscribeSessionListener) unsubscribeSessionListener();
+
+            unsubscribeSessionListener = onSnapshot(sessionRef, (docSnap) => {
+                if (!docSnap.exists()) {
+                    if (role === 'controller') {
+                        showToast("ID Sesi tidak ditemukan!", true);
+                    }
+                    return;
+                }
+
+                const data = docSnap.data();
+
+                // VERIFY PIN FOR CONTROLLER
+                if (role === 'controller') {
+                    if (data.pin !== enteredPin) {
+                        showToast("Password PIN Salah! Akses Ditolak.", true);
+                        if (unsubscribeSessionListener) unsubscribeSessionListener();
+                        return;
+                    }
+
+                    // Success Login as Controller
+                    document.getElementById('controllerLoginCard').classList.add('hidden');
+                    document.getElementById('controllerDashboardCard').classList.remove('hidden');
+
+                    updateControllerUI(data);
+                } else if (role === 'target') {
+                    updateTargetBatteryUI(data.batteryLevel, data.isCharging, data.maxLimit);
+
+                    // Check for Remote Alarm Trigger
+                    if (data.triggerAlarm) {
+                        triggerLocalAlarm(data.alarmReason || "Alarm dipicu jarak jauh oleh HP Pengontrol!");
+                    }
+
+                    // Check for Remote TTS Speech
+                    if (data.ttsMessage && data.ttsMessage !== "") {
+                        speakTTS(data.ttsMessage);
+                        // Reset message after speaking
+                        updateDoc(sessionRef, { ttsMessage: '' });
+                    }
+                }
+            }, (error) => {
+                console.error("Snapshot error:", error);
+                showToast("Gagal menyinkronkan data cloud.", true);
+            });
+        }
+
+        function updateControllerUI(data) {
+            document.getElementById('remoteBatteryPercent').innerText = data.batteryLevel + '%';
+            document.getElementById('remoteChargingStateText').innerText = data.isCharging ? "Sedang Mengisi Daya (Charging)" : "Baterai Tidak Dicas";
+            
+            document.getElementById('remotePlugState').innerText = data.isCharging ? "Menerima Daya" : "Terputus";
+            document.getElementById('remotePlugState').className = data.isCharging ? "text-xs font-semibold text-emerald-400" : "text-xs font-semibold text-rose-400";
+
+            document.getElementById('limitSliderValue').innerText = data.maxLimit + '%';
+            document.getElementById('remoteMaxLimitSlider').value = data.maxLimit;
+
+            const alarmBtnText = document.getElementById('remoteAlarmBtnText');
+            if (data.triggerAlarm) {
+                alarmBtnText.innerText = "Matikan Alarm di HP Target";
+            } else {
+                alarmBtnText.innerText = "Bunyikan Alarm Darurat di HP Target";
+            }
+
+            const updatedTime = new Date(data.lastUpdated || Date.now());
+            document.getElementById('remoteLastUpdated').innerText = updatedTime.toLocaleTimeString();
+        }
+
+        window.updateLimitSliderText = function(val) {
+            document.getElementById('limitSliderValue').innerText = val + '%';
+        };
+
+        window.sendMaxLimitToTarget = async function(val) {
+            if (!currentSessionId) return;
+            const sessionRef = doc(db, 'artifacts', appId, 'public', 'data', 'battery_sessions', currentSessionId);
+            try {
+                await updateDoc(sessionRef, { maxLimit: parseInt(val) });
+                showToast("Batas maksimal cas diperbarui ke " + val + "%");
+            } catch (e) {
+                showToast("Gagal memperbarui batas cas.", true);
+            }
+        };
+
+        window.toggleRemoteAlarm = async function() {
+            if (!currentSessionId) return;
+            const sessionRef = doc(db, 'artifacts', appId, 'public', 'data', 'battery_sessions', currentSessionId);
+            
+            // Read current state from DOM text
+            const isCurrentlyAlarming = document.getElementById('remoteAlarmBtnText').innerText.includes("Matikan");
+            
+            try {
+                await updateDoc(sessionRef, { 
+                    triggerAlarm: !isCurrentlyAlarming,
+                    alarmReason: "Peringatan dikirim oleh HP Pengontrol"
+                });
+                showToast(isCurrentlyAlarming ? "Perintah mematikan alarm dikirim." : "Alarm darurat dikirim ke HP target!");
+            } catch (e) {
+                showToast("Gagal mengirim perintah alarm.", true);
+            }
+        };
+
+        window.sendTtsToTarget = async function() {
+            const input = document.getElementById('ttsMessageInput');
+            const msg = input.value.trim();
+            if (!msg) return;
+
+            if (!currentSessionId) return;
+            const sessionRef = doc(db, 'artifacts', appId, 'public', 'data', 'battery_sessions', currentSessionId);
+
+            try {
+                await updateDoc(sessionRef, { ttsMessage: msg });
+                showToast("Pesan suara dikirim ke HP Target!");
+                input.value = "";
+            } catch (e) {
+                showToast("Gagal mengirim pesan suara.", true);
+            }
+        };
+
+        function playSirenSound() {
+            if (isAlarmActive) return;
+            isAlarmActive = true;
+
+            try {
+                localAudioContext = new (window.AudioContext || window.webkitAudioContext)();
+                alarmOscillator = localAudioContext.createOscillator();
+                const gainNode = localAudioContext.createGain();
+
+                alarmOscillator.type = 'sawtooth';
+                alarmOscillator.frequency.setValueAtTime(800, localAudioContext.currentTime);
+                alarmOscillator.frequency.exponentialRampToValueAtTime(400, localAudioContext.currentTime + 0.5);
+
+                gainNode.gain.setValueAtTime(0.3, localAudioContext.currentTime);
+
+                alarmOscillator.connect(gainNode);
+                gainNode.connect(localAudioContext.destination);
+
+                alarmOscillator.start();
+
+                // Siren modulation loop
+                let high = true;
+                alarmOscillator.sirenInterval = setInterval(() => {
+                    if (!localAudioContext || !alarmOscillator) return;
+                    alarmOscillator.frequency.setValueAtTime(high ? 880 : 440, localAudioContext.currentTime);
+                    high = !high;
+                }, 300);
+            } catch (e) {
+                console.error("Audio error:", e);
+            }
+        }
+
+        function stopAudioAlarm() {
+            isAlarmActive = false;
+            if (alarmOscillator) {
+                if (alarmOscillator.sirenInterval) clearInterval(alarmOscillator.sirenInterval);
+                try { alarmOscillator.stop(); } catch (e) {}
+                alarmOscillator = null;
+            }
+            if (localAudioContext) {
+                try { localAudioContext.close(); } catch (e) {}
+                localAudioContext = null;
+            }
+        }
+
+        function triggerLocalAlarm(reason) {
+            document.getElementById('alarmOverlay').classList.remove('hidden');
+            document.getElementById('alarmReasonText').innerText = reason;
+            playSirenSound();
+            speakTTS(reason);
+        }
+
+        window.stopLocalAlarm = async function() {
+            stopAudioAlarm();
+            document.getElementById('alarmOverlay').classList.add('hidden');
+
+            if (currentSessionId) {
+                const sessionRef = doc(db, 'artifacts', appId, 'public', 'data', 'battery_sessions', currentSessionId);
+                try {
+                    await updateDoc(sessionRef, { triggerAlarm: false });
+                } catch (e) {}
+            }
+        };
+
+        function speakTTS(text) {
+            if ('speechSynthesis' in window) {
+                const utterance = new SpeechSynthesisUtterance(text);
+                utterance.lang = 'id-ID';
+                utterance.rate = 0.95;
+                window.speechSynthesis.speak(utterance);
+            }
+        }
+
+        window.toggleSmartPlugConfig = function() {
+            const content = document.getElementById('smartPlugContent');
+            const chevron = document.getElementById('smartPlugChevron');
+            content.classList.toggle('hidden');
+            chevron.classList.toggle('rotate-180');
+        };
+
+        window.saveWebhookUrl = async function() {
+            const url = document.getElementById('smartPlugWebhookInput').value.trim();
+            if (!url) return;
+
+            if (currentSessionId) {
+                const sessionRef = doc(db, 'artifacts', appId, 'public', 'data', 'battery_sessions', currentSessionId);
+                await updateDoc(sessionRef, { smartPlugWebhook: url });
+                showToast("URL Smart Plug tersimpan!");
+            }
+        };
+
+        async function triggerSmartPlugWebhook() {
+            const url = document.getElementById('smartPlugWebhookInput').value.trim();
+            if (!url) return;
+
+            try {
+                await fetch(url, { method: 'POST', mode: 'no-cors' });
+                showToast("Sinyal pemutus arus dikirim ke Smart Plug!");
+            } catch (e) {
+                console.error("Webhook error:", e);
+            }
+        }
+    </script>
+</body>
+</html>
